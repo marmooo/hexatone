@@ -1,4 +1,9 @@
 import {
+  MidiOutput,
+  WEB_MIDI_LINK_CHANNEL,
+  webMidiLinkMessage,
+} from "./midi-output.js";
+import {
   simd as detectSimd,
   threads as detectThreads,
 } from "https://cdn.jsdelivr.net/npm/wasm-feature-detect@1.10.1/dist/esm/index.js";
@@ -110,9 +115,9 @@ defineShadowElement("midi-drum", (shadow) => {
 
 function setEffect(groupId, channelNumber, value) {
   if (effectTypes[groupId] === "expression") {
-    midy.setControlChange(channelNumber, 11, value);
+    synth.controlChange(channelNumber, 11, value);
   } else {
-    midy.setControlChange(channelNumber, 74, value);
+    synth.controlChange(channelNumber, 74, value);
   }
 }
 
@@ -130,7 +135,7 @@ async function setProgramChange(event) {
     const path = `${soundFontURL}/${bank}/${program}.sf3`;
     await midy.loadSoundFont(path);
   }
-  midy.setProgramChange(channelNumber, programNumber);
+  synth.programChange(channelNumber, programNumber);
 }
 
 function getPointerArea(event) {
@@ -381,12 +386,12 @@ function mpePointerDown(event, padHit, state) {
       state.baseArea = getPointerArea(event);
       state.pressure = 0;
       state.pressureDirection = 0;
-      midy.setChannelPressure(state.channelNumber, 0);
+      synth.channelPressure(state.channelNumber, 0);
       state.pressureInterval = setInterval(() => {
         const next = clamp(state.pressure + state.pressureDirection, 0, 127);
         if (next === state.pressure) return;
         state.pressure = next;
-        midy.setChannelPressure(state.channelNumber, state.pressure);
+        synth.channelPressure(state.channelNumber, state.pressure);
       }, 0);
     }
   }
@@ -397,7 +402,7 @@ function mpePointerDown(event, padHit, state) {
       midy.channels[state.channelNumber].setPitchBendRange(8192);
     }
   }
-  midy.noteOn(state.channelNumber, note, 127);
+  synth.noteOn(state.channelNumber, note, 127);
   state.baseNotes.add(note);
   state.padHits.add(padHit);
   state.currentPadHit = padHit;
@@ -414,9 +419,9 @@ function mpePointerUp(event) {
     state.pressureInterval = null;
   }
   state.padHits.forEach(clearPadColor);
-  state.baseNotes.forEach((note) => midy.noteOff(state.channelNumber, note));
+  state.baseNotes.forEach((note) => synth.noteOff(state.channelNumber, note));
   // Midy.releaseMPEChannel takes only the channel number (not zone/groupId).
-  midy.releaseMPEChannel(state.channelNumber);
+  synth.releaseChannel(state.channelNumber);
   mpePointers.delete(event.pointerId);
 }
 
@@ -424,13 +429,13 @@ function syncNoteOnMove(event, state, hits) {
   const hitMap = new Map(hits.map((h) => [Number(h.dataset.index), h]));
   for (const note of [...state.baseNotes]) {
     if (!hitMap.has(note)) {
-      midy.noteOff(state.channelNumber, note);
+      synth.noteOff(state.channelNumber, note);
       state.baseNotes.delete(note);
     }
   }
   for (const [note] of hitMap) {
     if (!state.baseNotes.has(note)) {
-      midy.noteOn(state.channelNumber, note, 127);
+      synth.noteOn(state.channelNumber, note, 127);
       state.baseNotes.add(note);
     }
   }
@@ -615,7 +620,7 @@ function handlePointerMove(event) {
     return;
   }
   const bend = calcContinuousPitchBend(event, state);
-  midy.setPitchBend(state.channelNumber, bend);
+  synth.pitchBend(state.channelNumber, bend);
   const expression = calcExpressionFromMovement(event, state);
   const vel = expression ?? state.chordExpression;
   if (expression !== null) {
@@ -644,9 +649,9 @@ function handlePointerUp(event, panel) {
       }
       state.padHits.forEach(clearPadColor);
       state.baseNotes.forEach((note) =>
-        midy.noteOff(state.channelNumber, note)
+        synth.noteOff(state.channelNumber, note)
       );
-      midy.releaseMPEChannel(state.channelNumber);
+      synth.releaseChannel(state.channelNumber);
       mpePointers.delete(event.pointerId);
     }
   }
@@ -901,12 +906,12 @@ function clearPadColor(padHit) {
 
 function initConfig() {
   const ccHandlers = [
-    (ch, v) => midy.setControlChange(ch, 1, v),
-    (ch, v) => midy.setControlChange(ch, 76, v),
-    (ch, v) => midy.setControlChange(ch, 77, v),
-    (ch, v) => midy.setControlChange(ch, 78, v),
-    (ch, v) => midy.setControlChange(ch, 91, v),
-    (ch, v) => midy.setControlChange(ch, 93, v),
+    (ch, v) => synth.controlChange(ch, 1, v),
+    (ch, v) => synth.controlChange(ch, 76, v),
+    (ch, v) => synth.controlChange(ch, 77, v),
+    (ch, v) => synth.controlChange(ch, 78, v),
+    (ch, v) => synth.controlChange(ch, 91, v),
+    (ch, v) => synth.controlChange(ch, 93, v),
   ];
   document.getElementById("config").querySelectorAll("div.col")
     .forEach((config, groupId) => {
@@ -934,9 +939,13 @@ function initEffect(config, groupId) {
 
 function initDrumToggle(config, channelNumber) {
   const checkbox = config.querySelector("input[role=switch]");
+  const hand = channelNumber === 0 ? 0 : 1;
   checkbox.addEventListener("change", (event) => {
     config.querySelector("midi-instrument").parentNode
       .classList.toggle("d-none");
+    // The MIDI output sends a hand in drum mode on channel 10 only (see midi-output.js).
+    // Not sending the bank select / program change below is on purpose.
+    midiOut.setDrum(hand, event.target.checked);
     if (event.target.checked) {
       midy.setControlChange(channelNumber, 0, 120); // bankMSB
       midy.setProgramChange(channelNumber, 0);
@@ -990,6 +999,322 @@ initButtons(0.2, hexRadius);
 
 const soundFontURL = "https://soundfonts.pages.dev/GeneralUser_GS_v2.0.3";
 const audioContext = new AudioContext();
+// The settings are under the reverb / chorus ones (#midiOutput in the HTML).
+// What the pads play goes to Midy (this device's sound) and to the MIDI output port.
+
+// Score practice apps that take this keyboard as their "MIDI keyboard" input.
+// To list another app, add it here: the favicon is ${url}favicon/favicon.svg.
+// WebMidiLink sends to these windows (and to the window that opened this
+// one), so the links keep window.opener: target="_blank" alone implies
+// noopener, so rel="opener" is set explicitly (no opener = null either).
+// A practice app opened separately is reached over BroadcastChannel
+// instead (same origin, same browser): the notes go one way or the other,
+// never both, so they are not delivered twice.
+const midiLinkTargets = new Map(); // Window -> targetOrigin for postMessage
+let onMidiLinkTarget = null; // set by initMidiOutput
+
+function addMidiLinkTarget(win, origin) {
+  if (!win || win === window) return false;
+  const isNew = !midiLinkTargets.has(win);
+  if (isNew) midiLinkTargets.set(win, origin);
+  onMidiLinkTarget?.(win, isNew);
+  return isNew;
+}
+// The practice-app links are written in the HTML. They keep window.opener
+// (rel="opener": target="_blank" alone implies noopener) for WebMidiLink.
+// On localhost they open the local copy of the app (the same server root
+// serves the sibling apps), not the published one: the published copy may
+// not speak WebMidiLink yet, and a separately opened tab only reaches the
+// same origin.
+function openInWindow(event) {
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) {
+    return;
+  }
+  const method = document.querySelector(
+    'input[name="trainerOpenMethod"]:checked',
+  )?.value;
+  const popup = window.open(
+    event.currentTarget.href,
+    "_blank",
+    method === "tab" ? "" : "popup,width=1000,height=720",
+  );
+  if (popup === null) return; // blocked: the link opens a new tab (rel="opener" keeps window.opener)
+  addMidiLinkTarget(popup, new URL(event.currentTarget.href).origin);
+  event.preventDefault();
+}
+
+for (const link of document.querySelectorAll("#trainerLinks a")) {
+  if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+    link.href = location.origin + new URL(link.href).pathname;
+  }
+  link.addEventListener("click", openInWindow);
+}
+
+function initMidiOutput() {
+  const i18n = document.getElementById("i18n");
+  const enabledEl = document.getElementById("midiOut");
+  const controlsEl = document.getElementById("midiOutControls");
+  const linkEl = document.getElementById("midiOutLink");
+  const linkStatusEl = document.getElementById("midiOutLinkStatus");
+  const portRowEl = document.getElementById("midiOutPortRow");
+  const portEl = document.getElementById("midiOutPort");
+  const localEl = document.getElementById("midiOutLocal");
+  const errorEl = document.getElementById("midiOutError");
+  const errorTextEl = document.getElementById("midiOutErrorText");
+  let access = null;
+  let currentId = null;
+  // Windows that announced themselves ("link,ready" / Active Sensing):
+  // they are listening, so the MPE
+  // configuration sent on attach reaches them (a just-opened window may
+  // still be loading when it is first attached).
+  const confirmedTargets = new Set();
+  const readyAt = new Map(); // Window -> when its last announcement arrived
+  const linkChannel = "BroadcastChannel" in window
+    ? new BroadcastChannel(WEB_MIDI_LINK_CHANNEL)
+    : null;
+  let broadcastPeerAt = 0; // when a BroadcastChannel announcement arrived
+
+  // key: a key of #i18n (midiOutUnsupported, ...)
+  class OutputError extends Error {}
+
+  function showError(key) {
+    errorTextEl.textContent = i18n.dataset[key];
+    errorEl.hidden = false;
+  }
+
+  function updateLocalSound() {
+    // The sound of this device is always on while the MIDI output is off
+    synth.localSound = !enabledEl.checked || localEl.checked;
+  }
+
+  function connection() {
+    return linkEl.checked ? "link" : "webmidi";
+  }
+
+  function linkActive() {
+    return enabledEl.checked && connection() === "link";
+  }
+
+  function liveTargets() {
+    for (const win of [...midiLinkTargets.keys()]) {
+      if (win.closed) {
+        midiLinkTargets.delete(win);
+        confirmedTargets.delete(win);
+        readyAt.delete(win);
+      }
+    }
+    return [...midiLinkTargets.entries()];
+  }
+
+  // Related windows that are actually listening: their Active Sensing (or
+  // "link,ready") arrived within the timeout above. A confirmed window of
+  // another origin stays routed even when its sensing is stale (a hidden
+  // tab's timers can be throttled far past 2 seconds): BroadcastChannel
+  // cannot reach it, so falling back to broadcast would lose the notes.
+  // A merely related window (the page that opened this one, a practice app
+  // that is not listening yet) is not routed to: the notes broadcast to a
+  // separately opened tab instead of vanishing into that window.
+  function routedTargets() {
+    const now = Date.now();
+    return liveTargets().filter(([win, origin]) =>
+      confirmedTargets.has(win) &&
+      (now - (readyAt.get(win) ?? 0) < 2000 ||
+        (origin !== "*" && origin !== location.origin))
+    );
+  }
+
+  function updateLinkStatus() {
+    linkStatusEl.hidden = !linkActive();
+    if (!linkActive()) return;
+    // Connected means Active Sensing arrived recently. It is sent every
+    // 150ms, but a hidden tab's timers are throttled to about 1 second, so
+    // the timeout is 2 seconds. A window merely existing is not enough.
+    const now = Date.now();
+    const connected = now - broadcastPeerAt < 2000 ||
+      [...readyAt.entries()].some(([win, at]) =>
+        !win.closed && now - at < 2000
+      );
+    linkStatusEl.textContent = i18n.dataset[
+      connected ? "midiOutLinkConnected" : "midiOutLinkWaiting"
+    ];
+    linkStatusEl.className = `badge ${
+      connected ? "text-bg-success" : "text-bg-secondary"
+    }`;
+  }
+
+  // A practice app window can close at any time: keep the status current
+  // (liveTargets drops closed windows) instead of staying "connected".
+  setInterval(updateLinkStatus, 250);
+  // Active Sensing both ways: this sender sends "midi,fe" while its output
+  // is on, the receiver sends it while listening. 150ms is half the 300ms
+  // Active Sensing period, leaving room for latency.
+  setInterval(() => {
+    if (linkActive()) senseLink();
+  }, 150);
+
+  function senseLink() {
+    for (const [win, origin] of liveTargets()) {
+      win.postMessage("midi,fe", origin);
+    }
+    // Broadcast only while no related window is listening. Otherwise a
+    // separately opened practice app would show "connected" from this
+    // sensing while the notes go to the related window, never to it.
+    if (routedTargets().length === 0) linkChannel?.postMessage("midi,fe");
+  }
+
+  // Send to every listening related window; with none, broadcast to a
+  // separately opened tab of this origin instead. Active Sensing announces
+  // this sender; the receiver answers with its own while it listens.
+  function attachLink() {
+    midiOut.detach();
+    senseLink();
+    updateLinkStatus();
+    midiOut.attach((bytes) => {
+      const message = webMidiLinkMessage(bytes);
+      const targets = routedTargets();
+      if (targets.length === 0) {
+        linkChannel?.postMessage(message);
+        return;
+      }
+      for (const [win, origin] of targets) {
+        win.postMessage(message, origin);
+      }
+    });
+  }
+
+  onMidiLinkTarget = () => {
+    if (linkActive()) attachLink();
+    else updateLinkStatus();
+  };
+  window.addEventListener("message", (event) => {
+    if (
+      (event.data !== "link,ready" && event.data !== "midi,fe") ||
+      !event.source
+    ) return;
+    const wasConfirmed = confirmedTargets.has(event.source);
+    confirmedTargets.add(event.source);
+    readyAt.set(event.source, Date.now());
+    updateLinkStatus();
+    const isNew = addMidiLinkTarget(event.source, event.origin || "*");
+    // addMidiLinkTarget already attached when the window was new; a known
+    // window announcing itself (it finished loading / started listening)
+    // needs the configuration sent again, once.
+    if (
+      event.data === "link,ready" && !wasConfirmed && !isNew && linkActive()
+    ) attachLink();
+  });
+  if (linkChannel) {
+    linkChannel.onmessage = (event) => {
+      if (event.data !== "link,ready" && event.data !== "midi,fe") return;
+      broadcastPeerAt = Date.now();
+      updateLinkStatus();
+    };
+  }
+  // Opened from a practice app (or embedded in one): that window is a target.
+  if (window.opener && !window.opener.closed) {
+    addMidiLinkTarget(window.opener, "*");
+  } else if (window.parent !== window) {
+    addMidiLinkTarget(window.parent, "*");
+  }
+
+  function refreshPorts() {
+    const previous = currentId;
+    portEl.replaceChildren();
+    for (const output of access.outputs.values()) {
+      const option = document.createElement("option");
+      option.value = output.id;
+      option.textContent = output.name;
+      portEl.appendChild(option);
+    }
+    if (previous !== null && access.outputs.has(previous)) {
+      portEl.value = previous;
+    }
+  }
+
+  function attachSelectedPort() {
+    midiOut.detach();
+    const output = access.outputs.get(portEl.value);
+    currentId = output ? output.id : null;
+    if (output) midiOut.attach((bytes) => output.send(bytes));
+  }
+
+  function stopWebMidi() {
+    if (access) access.onstatechange = null;
+    access = null;
+    currentId = null;
+  }
+
+  function stop() {
+    midiOut.detach();
+    stopWebMidi();
+    controlsEl.hidden = true;
+    updateLocalSound();
+    updateLinkStatus();
+  }
+
+  async function startWebMidi() {
+    if (!navigator.requestMIDIAccess) {
+      throw new OutputError("midiOutUnsupported");
+    }
+    try {
+      access = await navigator.requestMIDIAccess();
+    } catch (err) {
+      console.error("MIDI access failed:", err);
+      throw new OutputError("midiOutDenied");
+    }
+    refreshPorts();
+    if (portEl.options.length === 0) {
+      access = null;
+      throw new OutputError("midiOutNoPort");
+    }
+    attachSelectedPort();
+    access.onstatechange = () => {
+      const lost = currentId !== null && !access.outputs.has(currentId);
+      refreshPorts();
+      if (lost) {
+        stop();
+        enabledEl.checked = false;
+        showError("midiOutLost");
+      }
+    };
+  }
+
+  async function applyOutput() {
+    errorEl.hidden = true;
+    controlsEl.hidden = !enabledEl.checked;
+    portRowEl.hidden = connection() !== "webmidi";
+    updateLocalSound();
+    if (!enabledEl.checked) {
+      stop();
+      return;
+    }
+    try {
+      if (connection() === "link") {
+        stopWebMidi();
+        attachLink(); // no Web MIDI access needed: Safari works too
+      } else {
+        midiOut.detach();
+        updateLinkStatus();
+        await startWebMidi();
+      }
+    } catch (err) {
+      console.error("Failed to start the MIDI output:", err);
+      stop();
+      enabledEl.checked = false;
+      showError(err instanceof OutputError ? err.message : "midiOutDenied");
+    }
+  }
+
+  enabledEl.addEventListener("change", applyOutput);
+  for (
+    const el of document.querySelectorAll('input[name="midiOutConnection"]')
+  ) {
+    el.addEventListener("change", applyOutput);
+  }
+  portEl.addEventListener("change", attachSelectedPort);
+  localEl.addEventListener("change", updateLocalSound);
+}
+
 const midy = new Midy(audioContext);
 await Promise.all([
   midy.loadSoundFont(`${soundFontURL}/000/000.sf3`),
@@ -1002,7 +1327,40 @@ midy.channels[9].setBankMSB(121);
 midy.setProgramChange(9, 0);
 midy.setMIDIPolyphonicExpression(0, 7);
 midy.setMIDIPolyphonicExpression(15, 7);
+const midiOut = new MidiOutput();
+const synth = {
+  localSound: true, // false: only the MIDI output sounds
+  noteOn(channel, note, velocity) {
+    if (synth.localSound) midy.noteOn(channel, note, velocity);
+    midiOut.noteOn(channel, note, velocity);
+  },
+  noteOff(channel, note) {
+    midy.noteOff(channel, note); // always: it must not leave a note when the local sound is turned off
+    midiOut.noteOff(channel, note);
+  },
+  pitchBend(channel, value) {
+    midy.setPitchBend(channel, value);
+    midiOut.pitchBend(channel, value);
+  },
+  channelPressure(channel, value) {
+    midy.setChannelPressure(channel, value);
+    midiOut.channelPressure(channel, value);
+  },
+  controlChange(channel, controller, value) {
+    midy.setControlChange(channel, controller, value);
+    midiOut.controlChange(channel, controller, value);
+  },
+  programChange(channel, program) {
+    midy.setProgramChange(channel, program);
+    midiOut.programChange(channel, program);
+  },
+  releaseChannel(channel) {
+    midy.releaseMPEChannel(channel);
+    midiOut.releaseChannel(channel);
+  },
+};
 initConfig();
+initMidiOutput();
 
 document.getElementById("toggleDarkMode").onclick = toggleDarkMode;
 document.getElementById("toggleHandMode").onclick = toggleHandMode;

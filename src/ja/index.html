@@ -52,6 +52,9 @@
       .panel.single .group.second { display: none; }
       .group { aspect-ratio:810.6 / 660; width:100%; max-width: calc((100vh - 60px) * 810.6 / 660); max-height:100%; }
       html[data-bs-theme="dark"] .favicon { filter: invert(1) hue-rotate(180deg); }
+      .output-mode-card label { cursor: pointer; }
+      .output-mode-card:has(> label input:checked) { border-color: var(--bs-primary) !important; background-color: var(--bs-primary-bg-subtle); }
+      .output-mode-card:has(input:focus-visible) { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
     </style>
     <script data-ad-client="ca-pub-6459713332128733" async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"></script>
   </head>
@@ -190,10 +193,121 @@
             </label>
           </div>
         </div>
+        <div id="midiOutput" class="border-top pt-3 mt-3">
+          <label class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" role="switch" id="midiOut">
+            <span class="form-check-label">MIDI出力</span>
+          </label>
+          <div id="midiOutControls" hidden>
+            <div class="row g-2 mt-1">
+              <div class="col-md-4">
+                <div class="output-mode-card position-relative border rounded-3 p-3 h-100">
+                  <label class="d-flex align-items-center gap-2 fs-5 fw-semibold stretched-link mb-1">
+                    <input class="visually-hidden" type="radio" name="midiOutConnection" id="midiOutLink" checked>
+                    <span>WebMidiLink</span>
+                  </label>
+                  <div class="mb-2"><span id="midiOutLinkStatus" class="badge text-bg-secondary" hidden></span></div>
+                  <p class="small text-body-secondary mb-0">楽譜練習アプリで「WebMidiLink」を選んでください。</p>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="output-mode-card position-relative border rounded-3 p-3 h-100">
+                  <label class="d-flex align-items-center gap-2 fs-5 fw-semibold stretched-link mb-1">
+                    <input class="visually-hidden" type="radio" name="midiOutConnection" id="midiOutWebMidi">
+                    <span>Web MIDI</span>
+                  </label>
+                  <label id="midiOutPortRow" class="d-block position-relative z-2 mb-2" hidden>ポート
+                    <select id="midiOutPort" class="form-select"></select>
+                  </label>
+                  <p class="small text-body-secondary mb-0">楽譜練習アプリで「Web MIDI」を選び、仮想MIDIポート (Windows: loopMIDI、macOS: IACドライバ、Linux: Midi Through) を設定してください。</p>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="p-3 h-100">
+                  <div class="fs-5 fw-semibold mb-1">共通設定</div>
+                  <label class="form-check d-block mb-2">
+                    <input class="form-check-input" type="checkbox" id="midiOutLocal" checked>
+                    <span class="form-check-label">この端末でも音を鳴らす</span>
+                  </label>
+                  <div class="mb-2">
+                    <span class="small text-body-secondary me-2">開き方</span>
+                    <label class="form-check form-check-inline"><input class="form-check-input" type="radio" name="trainerOpenMethod" value="popup" checked>ポップアップ</label>
+                    <label class="form-check form-check-inline"><input class="form-check-input" type="radio" name="trainerOpenMethod" value="tab">タブ</label>
+                  </div>
+                  <div id="trainerLinks" class="d-flex flex-wrap gap-2">
+                    <a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1" href="https://marmooo.github.io/pianoroll-trainer/" target="_blank" rel="opener"><img src="https://marmooo.github.io/pianoroll-trainer/favicon/favicon.svg" alt="" width="16" height="16">Pianoroll Trainer</a>
+                    <a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1" href="https://marmooo.github.io/alphatab-trainer/" target="_blank" rel="opener"><img src="https://marmooo.github.io/alphatab-trainer/favicon/favicon.svg" alt="" width="16" height="16">alphaTab Trainer</a>
+                    <a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1" href="https://marmooo.github.io/osmd-trainer/" target="_blank" rel="opener"><img src="https://marmooo.github.io/osmd-trainer/favicon/favicon.svg" alt="" width="16" height="16">OSMD Trainer</a>
+                    <a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1" href="https://marmooo.github.io/verovio-trainer/" target="_blank" rel="opener"><img src="https://marmooo.github.io/verovio-trainer/favicon/favicon.svg" alt="" width="16" height="16">Verovio Trainer</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div id="midiOutError" class="alert alert-danger py-2 mt-2 mb-0" role="alert" hidden>
+            <div class="d-flex align-items-center gap-2"><span id="midiOutErrorText"></span></div>
+          </div>
+        </div>
       </details>
     </main>
     <footer class="pt-5 alert text-center">
       <div class="d-flex justify-content-center text-start flex-wrap">
+        <div class="table-responsive text-nowrap">
+          <h6>楽譜アプリ</h6>
+          <table class="table table-sm table-striped w-auto">
+            <tbody>
+              <tr>
+                <td>
+                  <img class="favicon" alt="" src="https://marmooo.github.io/free-scores/favicon/favicon.svg" width="16" height="16" loading="lazy">
+                  <a href="https://marmooo.github.io/free-scores/ja/">Free Scores</a>
+                </td>
+                <td>楽譜のコレクション。</td>
+              </tr>
+              <tr>
+                <td>
+                  <img class="favicon" alt="" src="https://marmooo.github.io/alphatab-player/favicon/favicon.svg" width="16" height="16" loading="lazy">
+                  <a href="https://marmooo.github.io/alphatab-player/ja/">alphaTab Player</a>
+                </td>
+                <td>alphaTab で楽譜を再生。</td>
+              </tr>
+              <tr>
+                <td>
+                  <img class="favicon" alt="" src="https://marmooo.github.io/osmd-player/favicon/favicon.svg" width="16" height="16" loading="lazy">
+                  <a href="https://marmooo.github.io/osmd-player/ja/">OSMD Player</a>
+                </td>
+                <td>OSMD で楽譜を再生。</td>
+              </tr>
+              <tr>
+                <td>
+                  <img class="favicon" alt="" src="https://marmooo.github.io/verovio-player/favicon/favicon.svg" width="16" height="16" loading="lazy">
+                  <a href="https://marmooo.github.io/verovio-player/ja/">Verovio Player</a>
+                </td>
+                <td>Verovio で楽譜を再生。</td>
+              </tr>
+              <tr>
+                <td>
+                  <img class="favicon" alt="" src="https://marmooo.github.io/alphatab-trainer/favicon/favicon.svg" width="16" height="16" loading="lazy">
+                  <a href="https://marmooo.github.io/alphatab-trainer/ja/">alphaTab Trainer</a>
+                </td>
+                <td>alphaTab で楽譜を練習。</td>
+              </tr>
+              <tr>
+                <td>
+                  <img class="favicon" alt="" src="https://marmooo.github.io/osmd-trainer/favicon/favicon.svg" width="16" height="16" loading="lazy">
+                  <a href="https://marmooo.github.io/osmd-trainer/ja/">OSMD Trainer</a>
+                </td>
+                <td>OSMD で楽譜を練習。</td>
+              </tr>
+              <tr>
+                <td>
+                  <img class="favicon" alt="" src="https://marmooo.github.io/verovio-trainer/favicon/favicon.svg" width="16" height="16" loading="lazy">
+                  <a href="https://marmooo.github.io/verovio-trainer/ja/">Verovio Trainer</a>
+                </td>
+                <td>Verovio で楽譜を練習。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <div class="table-responsive text-nowrap">
           <h6>MIDI アプリ</h6>
           <table class="table table-sm table-striped w-auto">
@@ -203,14 +317,21 @@
                   <img class="favicon" alt="" src="https://marmooo.github.io/free-midi/favicon/favicon.svg" width="16" height="16" loading="lazy">
                   <a href="https://marmooo.github.io/free-midi/ja/">Free MIDI</a>
                 </td>
-                <td>古典音楽を聴き放題。</td>
+                <td>MIDI のコレクション。</td>
               </tr>
               <tr>
                 <td>
-                  <img class="favicon" alt="" src="https://marmooo.github.io/midi2audio/favicon/favicon.svg" width="16" height="16" loading="lazy">
-                  <a href="https://marmooo.github.io/midi2audio/">midi2audio</a>
+                  <img class="favicon" alt="" src="https://marmooo.github.io/piano-visualizer/favicon/favicon.svg" width="16" height="16" loading="lazy">
+                  <a href="https://marmooo.github.io/piano-visualizer/ja/">Piano Visualizer</a>
                 </td>
-                <td>MIDI を音声に変換。</td>
+                <td>美しいピアノビジュアライザー。</td>
+              </tr>
+              <tr>
+                <td>
+                  <img class="favicon" alt="" src="https://marmooo.github.io/pianoroll-trainer/favicon/favicon.svg" width="16" height="16" loading="lazy">
+                  <a href="https://marmooo.github.io/pianoroll-trainer/ja/">Pianoroll Trainer</a>
+                </td>
+                <td>ピアノロールで楽器を練習。</td>
               </tr>
               <tr>
                 <td>
@@ -228,10 +349,10 @@
               </tr>
               <tr>
                 <td>
-                  <img class="favicon" alt="" src="https://marmooo.github.io/piano-visualizer/favicon/favicon.svg" width="16" height="16" loading="lazy">
-                  <a href="https://marmooo.github.io/piano-visualizer/">Piano Visualizer</a>
+                  <img class="favicon" alt="" src="https://marmooo.github.io/midi2audio/favicon/favicon.svg" width="16" height="16" loading="lazy">
+                  <a href="https://marmooo.github.io/midi2audio/">midi2audio</a>
                 </td>
-                <td>美しいピアノビジュアライザー。</td>
+                <td>MIDI を音声に変換。</td>
               </tr>
               <tr>
                 <td>
@@ -433,6 +554,13 @@
       </select>
     </template>
     <div class="drop-inline-css d-none form-select form-select-sm"></div>
+    <div id="i18n" hidden
+      data-midi-out-link-waiting="接続待ち"
+      data-midi-out-link-connected="接続中"
+      data-midi-out-unsupported="このブラウザはMIDI出力に対応していません。"
+      data-midi-out-denied="MIDIの利用が許可されませんでした。"
+      data-midi-out-no-port="MIDI出力先が見つかりません。仮想MIDIポート (Windows: loopMIDI、macOS: IACドライバ、Linux: Midi Through) を設定するか、MIDI機器をつないでください。"
+      data-midi-out-lost="MIDI出力先が切断されました。"></div>
     <script type="module" src="/hexatone/index.js"></script>
   </body>
 </html>
